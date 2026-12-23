@@ -1,10 +1,10 @@
 /**
- * FloorTop — 回到本层最开始
+ * FloorTop — 本层首尾跳转
  *
- * A tiny floating control for SillyTavern and TauriTavern: click it and the
- * chat scrolls back to the top of the message currently being read (the
- * message at the centre of the chat viewport). The button can be dragged
- * anywhere and remembers its position.
+ * A tiny floating control for SillyTavern and TauriTavern: the up action
+ * scrolls back to the start of the message currently being read (the message
+ * at the centre of the chat viewport), the down action scrolls to its end.
+ * The pill can be dragged anywhere and remembers its position.
  *
  * TauriTavern may virtualise #chat, so its ChatSurface owns scrolling. When
  * SillyTavern.getContext().scrollChatSurfaceTo() exists it is always used;
@@ -18,17 +18,24 @@ const EDGE_GAP = 10;
 const DRAG_THRESHOLD = 6;
 const VIEWPORT_MARGIN = 8;
 
-const ICON_SVG = `
+const ICON_UP = `
 <svg class="st-floor-top__icon" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" focusable="false">
     <path d="M5 4h14M12 21V9M7 14l5-5 5 5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>`.trim();
+const ICON_DOWN = `
+<svg class="st-floor-top__icon" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" focusable="false">
+    <path d="M5 20h14M12 3v12M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>`.trim();
 
 let widget = null;
+let startButton = null;
+let endButton = null;
 let badge = null;
 let rafId = 0;
 let currentKey = null;
 let dragState = null;
 let suppressClick = false;
+let suppressClickTimer = 0;
 let chatObserver = null;
 let chatAppearObserver = null;
 let alignCheck = null;
@@ -140,9 +147,13 @@ function setHidden(hidden) {
 }
 
 function updateAccessibleName(id) {
-    const label = id ? `回到本层最开始（#${id}）` : '回到本层最开始';
-    widget.title = label;
-    widget.setAttribute('aria-label', label);
+    const suffix = id ? `（#${id}）` : '';
+    const startLabel = `回到本层最开始${suffix}`;
+    const endLabel = `跳到本层最后${suffix}`;
+    startButton.title = startLabel;
+    startButton.setAttribute('aria-label', startLabel);
+    endButton.title = endLabel;
+    endButton.setAttribute('aria-label', endLabel);
 }
 
 function updateWidget() {
@@ -197,7 +208,7 @@ function scheduleUpdate() {
 /* Scrolling                                                           */
 /* ------------------------------------------------------------------ */
 
-function jumpToFloorStart() {
+function jumpToFloor(direction) {
     const chat = getChat();
     if (!chat) {
         return;
@@ -210,21 +221,24 @@ function jumpToFloorStart() {
     const chatRect = chat.getBoundingClientRect();
     const floorRect = floor.getBoundingClientRect();
     const maxScroll = Math.max(0, chat.scrollHeight - chat.clientHeight);
-    const rawTop = chat.scrollTop + (floorRect.top - chatRect.top) - EDGE_GAP;
+    const rawTop = direction === 'end'
+        ? chat.scrollTop + (floorRect.bottom - chatRect.bottom) + EDGE_GAP
+        : chat.scrollTop + (floorRect.top - chatRect.top) - EDGE_GAP;
     const top = Math.min(Math.max(0, rawTop), maxScroll);
     const reduceMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
     const behavior = reduceMotion ? 'auto' : 'smooth';
+    const willMove = Math.abs(top - chat.scrollTop) > 1;
     const usedSurface = scrollChat(chat, top, behavior);
 
     flash();
     cancelAlignCheck();
 
     // Virtualised chats can adjust offsets while off-screen items are
-    // measured. One quiet correction pass keeps the floor's first line at the
-    // top; upstream SillyTavern does not virtualise, so it is skipped there.
+    // measured. One quiet correction pass keeps the requested edge aligned;
+    // upstream SillyTavern does not virtualise, so it is skipped there.
     const id = floor.getAttribute('mesid');
-    if (usedSurface === 'surface' && id !== null && id !== '' && top < maxScroll - 1) {
-        scheduleAlignCheck(chat, id);
+    if (usedSurface === 'surface' && id !== null && id !== '' && willMove && top < maxScroll - 1) {
+        scheduleAlignCheck(chat, id, direction);
     }
 }
 
@@ -242,7 +256,7 @@ function cancelAlignCheck() {
     }
 }
 
-function scheduleAlignCheck(chat, floorId) {
+function scheduleAlignCheck(chat, floorId, direction) {
     cancelAlignCheck();
     const seq = alignSeq;
     let record = null;
@@ -285,11 +299,17 @@ function scheduleAlignCheck(chat, floorId) {
         }
         const chatRect = chat.getBoundingClientRect();
         const floorRect = floor.getBoundingClientRect();
-        const delta = (floorRect.top - chatRect.top) - EDGE_GAP;
+        const delta = direction === 'end'
+            ? (floorRect.bottom - chatRect.bottom) + EDGE_GAP
+            : (floorRect.top - chatRect.top) - EDGE_GAP;
         if (Math.abs(delta) < 2) {
             return;
         }
-        scrollChat(chat, Math.min(Math.max(0, chat.scrollTop + delta), maxScroll), 'auto');
+        const target = Math.min(Math.max(0, chat.scrollTop + delta), maxScroll);
+        if (Math.abs(target - chat.scrollTop) < 2) {
+            return;
+        }
+        scrollChat(chat, target, 'auto');
     };
 
     record = {
@@ -371,12 +391,18 @@ function savePosition() {
 }
 
 function onPointerDown(event) {
-    if (event.pointerType === 'mouse' && event.button !== 0) {
+    if (dragState || (event.pointerType === 'mouse' && event.button !== 0)) {
         return;
     }
+    if (suppressClick) {
+        suppressClick = false;
+        clearTimeout(suppressClickTimer);
+    }
+    const actionButton = event.target.closest?.('button[data-action]');
     const rect = widget.getBoundingClientRect();
     dragState = {
         pointerId: event.pointerId,
+        captureTarget: actionButton ?? widget,
         startX: event.clientX,
         startY: event.clientY,
         left: rect.left,
@@ -384,7 +410,7 @@ function onPointerDown(event) {
         moved: false,
     };
     try {
-        widget.setPointerCapture(event.pointerId);
+        dragState.captureTarget.setPointerCapture(event.pointerId);
     } catch (error) {
         // Without capture, drags still work while the pointer stays on the pill.
     }
@@ -413,19 +439,20 @@ function onPointerUp(event) {
     if (!dragState || event.pointerId !== dragState.pointerId) {
         return;
     }
-    const moved = dragState.moved;
+    const { moved, captureTarget } = dragState;
     dragState = null;
     widget.classList.remove('is-dragging');
     try {
-        widget.releasePointerCapture(event.pointerId);
+        captureTarget.releasePointerCapture(event.pointerId);
     } catch (error) {
         // Ignore: capture may already be released by the browser.
     }
     if (moved) {
         suppressClick = true;
-        setTimeout(() => {
+        clearTimeout(suppressClickTimer);
+        suppressClickTimer = setTimeout(() => {
             suppressClick = false;
-        }, 0);
+        }, 500);
         savePosition();
     }
 }
@@ -443,10 +470,15 @@ function flash() {
 function onClick(event) {
     if (suppressClick) {
         suppressClick = false;
+        clearTimeout(suppressClickTimer);
         event.preventDefault();
+        event.stopPropagation();
         return;
     }
-    jumpToFloorStart();
+    const action = event.target.closest?.('button[data-action]')?.dataset.action;
+    if (action === 'start' || action === 'end') {
+        jumpToFloor(action);
+    }
 }
 
 /* ------------------------------------------------------------------ */
@@ -497,15 +529,18 @@ function bindContextEvents() {
 }
 
 function buildWidget() {
-    widget = document.createElement('button');
-    widget.type = 'button';
+    widget = document.createElement('div');
     widget.id = WIDGET_ID;
     widget.className = 'st-floor-top';
     widget.hidden = true;
-    widget.setAttribute('aria-label', '回到本层最开始');
-    widget.title = '回到本层最开始';
-    widget.innerHTML = `${ICON_SVG}<span class="st-floor-top__badge" hidden></span>`;
+    widget.setAttribute('role', 'group');
+    widget.setAttribute('aria-label', '楼层跳转');
+    widget.innerHTML = `
+        <button type="button" class="st-floor-top__action st-floor-top__action--start" data-action="start" aria-label="回到本层最开始" title="回到本层最开始">${ICON_UP}<span class="st-floor-top__badge" hidden></span></button>
+        <button type="button" class="st-floor-top__action st-floor-top__action--end" data-action="end" aria-label="跳到本层最后" title="跳到本层最后">${ICON_DOWN}</button>`;
     document.body.appendChild(widget);
+    startButton = widget.querySelector('[data-action="start"]');
+    endButton = widget.querySelector('[data-action="end"]');
     badge = widget.querySelector('.st-floor-top__badge');
 
     restorePosition();

@@ -1,18 +1,18 @@
-# FloorTop — 回到本层最开始
+# FloorTop — 本层首尾跳转
 
-一个给 **SillyTavern** 和 **TauriTavern** 用的轻量悬浮按钮：点一下，把正在看的那一层消息滚回视口顶部。纯前端、无依赖、无后端。
+一个给 **SillyTavern** 和 **TauriTavern** 用的轻量悬浮按钮：**↑** 回到当前楼层的开头，**↓** 跳到当前楼层的结尾。纯前端、无依赖、无后端。
 
-![FloorTop 悬浮按钮预览](assets/preview.png)
+![FloorTop 悬浮按钮预览](assets/preview-v2.png)
 
 ## 功能
 
-- 点击右下角的悬浮胶囊，把「当前正在看的那条消息」滚回视口顶部，顶部留 10px 方便阅读。
-- 「当前楼层」取聊天视口**中心**所在的那条消息（`#chat > .mes`）。胶囊上的 `#N` 与 SillyTavern 的楼层号一致。
+- 点击胶囊左侧的 **↑ #N**，把「当前正在看的那条消息」滚回视口顶部（顶部留 10px）；点击右侧的 **↓**，滚到这一层的结尾，让该层底部停在输入区上方约 10px 处。
+- 「当前楼层」取聊天视口**中心**所在的那条消息（`#chat > .mes`）。↑ 上的 `#N` 与 SillyTavern 的楼层号一致。
 - 没有消息时自动隐藏；切换聊天、增删消息或滚动时自动更新楼层号。
 - 按住胶囊可拖动摆放，松手后记住位置（`localStorage`），窗口变化时自动收回到视口内。
 - 颜色取自当前主题的 `--SmartTheme*` 变量；系统开启「减少动态效果」时不做平滑滚动。
 - 适配 TauriTavern 的 ChatSurface：检测到 `SillyTavern.getContext().scrollChatSurfaceTo` 时优先调用它；普通 SillyTavern 则回退到原生 `#chat.scrollTo`。
-- 针对 TauriTavern 虚拟化聊天：跳转结束后做一次静默对齐修正，避免长列表测量造成的偏移；用户一旦滚动、触摸或按键就取消修正。
+- 针对 TauriTavern 虚拟化聊天：跳转结束后做一次静默对齐修正（开头和结尾都适用），避免长列表测量造成的偏移；用户一旦滚动、触摸或按键就取消修正。
 - 不需要 jQuery，不发送网络请求，不读写聊天记录。
 
 ## 安装
@@ -25,7 +25,7 @@
    https://github.com/y145-cloud/SillyTavern-FloorTop
    ```
 
-2. 安装完成后刷新页面，并在扩展列表中确认 **回到本层最开始 (FloorTop)** 已启用。
+2. 安装完成后刷新页面，并在扩展列表中确认 **本层首尾跳转 (FloorTop)** 已启用。
 3. 聊天区域出现消息时，按钮就在右下角。
 
 也可以手动放置到以下任意位置，刷新即可：
@@ -49,27 +49,28 @@
 
 ## 使用
 
-- **单击**：回到当前楼层开头，即把该层顶部对齐到聊天视口顶部下方约 10px。
+- **↑**：回到当前楼层开头，即把该层顶部对齐到聊天视口顶部下方约 10px。
+- **↓**：跳到当前楼层结尾，即把该层底部对齐到聊天视口底部上方约 10px（输入区上方）。
 - **拖动**：按住胶囊拖动即可，位置会自动保存。
 - **楼层号**：`#N` 是 SillyTavern 的消息序号（从 `#0` 开始）。它显示视口中心覆盖的那一层，而不是最早露头的那一层。
-- 已经在该层开头（或已到聊天最底部、无法再向上滚）时，点击只闪一下提示，不滚动。
-- 跳到很短的楼层开头后，视口中心可能落进下一条消息，胶囊随之显示新的 `#N`。这是「以视口中心定义本层」的正常结果。
+- 已经在该层开头或结尾（或已滚到聊天最顶部/最底部、无法再继续）时，点击对应按钮只闪一下提示，不滚动。
+- 跳到很短的楼层后，视口中心可能落进相邻消息，胶囊随之显示新的 `#N`。这是「以视口中心定义本层」的正常结果。
 
 ## 已知限制
 
 - 视口中心恰好落在两层之间的空隙时，取距离最近的一层。
-- 超长楼层一次跳转只会滚到它的顶部，这是预期行为。
+- 超长楼层一次跳转只把所选边缘对齐到视口（↑ 对齐顶部、↓ 对齐底部），不会一次展示整层，这是预期行为。
 - 只识别 `#chat` 的直接子消息节点（`#chat > .mes`），不处理嵌套容器里的消息节点；这与 ST / TT 的聊天结构一致。
-- 依据 TauriTavern 2.4 的 `scrollChatSurfaceTo` 与虚拟化契约实现，并用模拟页面验证了调用与对齐补偿；未在 TauriTavern 的真实 WebView 里逐项手测。若将来 TT 改动聊天 DOM 投影或滚动宿主，可能需要适配。
+- 依据 TauriTavern 2.4 的 `scrollChatSurfaceTo` 与虚拟化契约实现，并用模拟页面验证了两个方向的选择、调用与对齐补偿；未在 TauriTavern 的真实 WebView 里逐项手测。若将来 TT 改动聊天 DOM 投影或滚动宿主，可能需要适配。
 - 未在移动端真机上测试；按钮使用 `position: fixed` 并计入 `safe-area-inset-*`。
 
 ## 工作原理
 
 - **当前楼层**：对聊天视口中心调用 `document.elementsFromPoint`，取最近的 `.mes`；没有命中则取距离中心最近的 `.mes`。
-- **滚动目标**：`chat.scrollTop + (floorRect.top - chatRect.top) - 10`，结果限制在 `[0, chat.scrollHeight - chat.clientHeight]` 内。
+- **滚动目标**：↑ 为 `chat.scrollTop + (floorRect.top - chatRect.top) - 10`，↓ 为 `chat.scrollTop + (floorRect.bottom - chatRect.bottom) + 10`；结果都限制在 `[0, chat.scrollHeight - chat.clientHeight]` 内。
 - **执行滚动**：若存在 `scrollChatSurfaceTo`，传 `{ top, behavior }`；否则调用 `chat.scrollTo({ top, behavior })`。`behavior` 默认 `smooth`，系统要求减少动态效果时为 `auto`。
 - **刷新节流**：监听 `#chat` 的 `scroll`（捕获）、聊天容器的 `MutationObserver`（childList / class / style / hidden）、`resize`、`visualViewport.resize` 以及 `CHAT_CHANGED`，经 `requestAnimationFrame` 合并更新。
-- **TT 对齐补偿**：使用 ChatSurface 且目标不在底部时，在 `scrollend` 后等待 120ms 复查该层顶部偏移；偏差 ≥ 2px 就用 `auto` 修正一次。用户滚动、触摸、按下指针或按键，或者等待超过 3.2 秒，都会取消修正。
+- **TT 对齐补偿**：使用 ChatSurface 且目标不在底部时，在 `scrollend` 后等待 120ms 复查该层顶部偏移（↑）或底部偏移（↓）；偏差 ≥ 2px 就用 `auto` 修正一次。用户滚动、触摸、按下指针或按键，或者等待超过 3.2 秒，都会取消修正。
 - **位置存储**：`localStorage['st-floor-top:position:v1']`，内容是 `{ "left": number, "top": number }`（像素）。在开发者工具里删除这一项即可恢复默认位置。
 
 ## 目录结构
@@ -81,7 +82,7 @@ SillyTavern-FloorTop/
 ├─ style.css
 ├─ test-server.mjs         # 本地静态服务器
 ├─ test/mock.html          # 无依赖测试页
-├─ assets/preview.png
+├─ assets/preview-v2.png
 ├─ LICENSE
 └─ README.md
 ```
@@ -108,8 +109,12 @@ window.SillyTavern = {
 
 已做过的验证：
 
-- mock 页：楼层识别、跳转对齐、平滑/瞬时滚动、拖动与点击区分、位置记忆、越界位置回收、空聊天显隐、TT 滚动路径、虚拟化场景下的对齐补偿。
-- SillyTavern 1.18.0 实际数据副本：角色与聊天加载、切换到超长楼层顶部、短楼层对齐、楼层号显示、切换聊天时的更新。
+- mock 页（无头 Edge 真鼠标事件）：↑/↓ 的滚动方向与边缘对齐、拖动与点击抑制、位置保存与恢复、双按钮下的越界回收、TT 滚动路径、TT 布局位移后的对齐补偿。
+- SillyTavern 1.18.0 实际数据副本：角色与聊天加载、↑ 回到楼层顶部、短楼层对齐、楼层号显示、切换聊天时的更新。
+
+## 更新日志
+
+- **1.1.0**：新增 **↓ 跳到本层最后**；悬浮胶囊改为 ↑ / ↓ 双按钮，保留单击 ↑ 回到本层开头和拖动位置记忆。
 
 ## 许可
 

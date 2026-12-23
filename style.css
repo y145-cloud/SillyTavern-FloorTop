@@ -1,5 +1,5 @@
-/* FloorTop — a small floating control for jumping back to the top of the
-   message currently being read. Colours follow the active SillyTavern /
+/* FloorTop — a small floating control for jumping to the start or the end of
+   the message currently being read. Colours follow the active SillyTavern /
    TauriTavern theme. No @layer: TauriTavern only flattens layers for old
    WebViews, and plain rules work everywhere. */
 
@@ -12,12 +12,11 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: 2px;
     box-sizing: border-box;
     height: 44px;
-    min-width: 44px;
     margin: 0;
-    padding: 0 13px 0 12px;
+    padding: 0 4px;
 
     -webkit-appearance: none;
     appearance: none;
@@ -39,7 +38,7 @@
     text-decoration: none;
     white-space: nowrap;
 
-    cursor: pointer;
+    cursor: default;
     opacity: 0.92;
     user-select: none;
     -webkit-user-select: none;
@@ -50,6 +49,37 @@
 
 #st-floor-top[hidden] {
     display: none !important;
+}
+
+#st-floor-top .st-floor-top__action {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    box-sizing: border-box;
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    line-height: 1;
+    cursor: pointer;
+    touch-action: none;
+    -webkit-appearance: none;
+    appearance: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color 0.15s ease;
+}
+
+#st-floor-top .st-floor-top__action--start {
+    width: auto;
+    padding: 0 11px 0 10px;
 }
 
 #st-floor-top .st-floor-top__icon {
@@ -64,6 +94,7 @@
     pointer-events: none;
     font-variant-numeric: tabular-nums;
     line-height: 1;
+    text-align: center;
 }
 
 #st-floor-top .st-floor-top__badge[hidden] {
@@ -75,20 +106,29 @@
         opacity: 1;
         box-shadow: 0 0 0 1px var(--SmartThemeQuoteColor, rgba(255, 255, 255, 0.35)), 0 8px 24px rgba(0, 0, 0, 0.42);
     }
+
+    #st-floor-top:not(.is-dragging) .st-floor-top__action:hover {
+        background-color: rgba(128, 128, 128, 0.2);
+    }
 }
 
-#st-floor-top:active {
-    filter: brightness(0.94);
+#st-floor-top .st-floor-top__action:active {
+    background-color: rgba(128, 128, 128, 0.3);
 }
 
-#st-floor-top:focus-visible {
+#st-floor-top .st-floor-top__action:focus-visible {
     outline: 2px solid var(--SmartThemeQuoteColor, #8ab4ff);
-    outline-offset: 2px;
+    outline-offset: -2px;
 }
 
 #st-floor-top.is-dragging {
     cursor: grabbing;
     opacity: 1;
+}
+
+#st-floor-top.is-dragging .st-floor-top__action {
+    cursor: grabbing;
+    background-color: transparent;
 }
 
 #st-floor-top.is-flash {
@@ -106,6 +146,10 @@
 
 @media (prefers-reduced-motion: reduce) {
     #st-floor-top {
+        transition: none;
+    }
+
+    #st-floor-top .st-floor-top__action {
         transition: none;
     }
 
