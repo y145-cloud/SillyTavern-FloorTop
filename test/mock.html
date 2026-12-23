@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>FloorTop 测试台</title>
+    <link rel="stylesheet" href="../style.css">
+    <style>
+        :root {
+            --SmartThemeBodyColor: #e9e6f4;
+            --SmartThemeBlurTintColor: rgba(24, 21, 36, 0.86);
+            --SmartThemeBorderColor: rgba(185, 172, 255, 0.28);
+            --SmartThemeQuoteColor: #b9a7ff;
+            --topBarBlockSize: 56px;
+            --bottomFormBlockSize: 92px;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            overflow: hidden;
+            color: var(--SmartThemeBodyColor);
+            font-family: "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+            background:
+                radial-gradient(1100px 600px at 12% -10%, rgba(122, 92, 255, 0.22), transparent 60%),
+                radial-gradient(900px 600px at 105% 110%, rgba(64, 178, 255, 0.16), transparent 62%),
+                #0e0c16;
+        }
+
+        #top-bar {
+            position: absolute;
+            inset: 0 0 auto 0;
+            height: var(--topBarBlockSize);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            color: #f4f1ff;
+            letter-spacing: 0.06em;
+            background: rgba(26, 22, 40, 0.78);
+            border-bottom: 1px solid var(--SmartThemeBorderColor);
+            -webkit-backdrop-filter: blur(14px);
+            backdrop-filter: blur(14px);
+            z-index: 3005;
+        }
+
+        #top-bar strong {
+            font-weight: 600;
+        }
+
+        #top-bar span {
+            font-size: 12px;
+            opacity: 0.62;
+        }
+
+        #sheld {
+            position: absolute;
+            top: var(--topBarBlockSize);
+            left: 50%;
+            transform: translateX(-50%);
+            width: min(760px, 96vw);
+            height: calc(100dvh - var(--topBarBlockSize) - var(--bottomFormBlockSize));
+            display: flex;
+            flex-direction: column;
+        }
+
+        #chat {
+            flex: 1;
+            overflow-y: scroll;
+            padding: 6px 8px 14px;
+            scrollbar-width: thin;
+            scrollbar-color: rgba(185, 172, 255, 0.35) transparent;
+        }
+
+        .mes {
+            margin: 10px 0;
+            padding: 12px 16px 14px;
+            border: 1px solid rgba(255, 255, 255, 0.07);
+            border-radius: 16px;
+            background: rgba(255, 255, 255, 0.045);
+            box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18);
+        }
+
+        .mes[is_user="true"] {
+            background: rgba(134, 112, 255, 0.09);
+            border-color: rgba(185, 172, 255, 0.18);
+        }
+
+        .mes-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 8px;
+            font-size: 12px;
+            letter-spacing: 0.03em;
+            opacity: 0.68;
+        }
+
+        .mesIDDisplay {
+            font-variant-numeric: tabular-nums;
+        }
+
+        .mes_text {
+            white-space: pre-wrap;
+            font-size: 14.5px;
+            line-height: 1.75;
+        }
+
+        .mes_text p {
+            margin: 0 0 0.75em;
+        }
+
+        .mes_text p:last-child {
+            margin-bottom: 0;
+        }
+
+        #form_sheld {
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            height: var(--bottomFormBlockSize);
+            padding: 12px 16px 16px;
+            background: rgba(18, 15, 28, 0.86);
+            border-top: 1px solid var(--SmartThemeBorderColor);
+            -webkit-backdrop-filter: blur(14px);
+            backdrop-filter: blur(14px);
+            z-index: 3000;
+        }
+
+        #form_sheld .fake-input {
+            width: min(760px, 96vw);
+            height: 52px;
+            margin: 0 auto;
+            display: flex;
+            align-items: center;
+            padding: 0 16px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 14px;
+            background: rgba(255, 255, 255, 0.05);
+            color: rgba(233, 230, 244, 0.45);
+            font-size: 13px;
+        }
+
+        #debug {
+            position: fixed;
+            left: 8px;
+            bottom: 8px;
+            margin: 0;
+            padding: 4px 8px;
+            max-width: 44vw;
+            border-radius: 6px;
+            background: rgba(0, 0, 0, 0.55);
+            color: #a9ffd4;
+            font: 11px/1.4 ui-monospace, Consolas, monospace;
+            white-space: pre-wrap;
+            pointer-events: none;
+            z-index: 4000;
+        }
+    </style>
+</head>
+<body>
+    <div id="top-bar"><strong>酒馆测试台</strong><span>FloorTop mock</span></div>
+    <div id="sheld">
+        <div id="chat" role="log" aria-label="聊天记录"></div>
+    </div>
+    <div id="form_sheld"><div class="fake-input">在这里输入消息…</div></div>
+    <pre id="debug"></pre>
+
+    <script>
+        (function buildMockChat() {
+            const long = (n) => Array.from({ length: n }, (_, i) => {
+                const lines = [
+                    '星图在穹顶上缓缓转动，像一座不会熄灭的钟。',
+                    '她把杯沿抵在唇边，听着走廊尽头传来的脚步声，一下，又一下。',
+                    '窗外是七月的雨，落在旧城的瓦片上，像有人用很轻的声音翻动书页。',
+                    '通讯器亮起时，屏幕上只有一行没有署名的坐标。',
+                    '“你确定要去？”他问。她点了点头，把钥匙放进口袋。',
+                ];
+                return `<p>${lines[i % lines.length]}（第 ${i + 1} 节）</p>`;
+            }).join('');
+
+            const samples = [
+                { name: '旅人', user: false, html: long(6) },
+                { name: '你', user: true, html: '<p>雨停之前，我想再看看那张星图。</p>' },
+                { name: '旅人', user: false, html: long(12) },
+                { name: '你', user: true, html: '<p>坐标指向城北的旧钟楼。</p><p>那里已经封了很多年。</p>' },
+                { name: '旅人', user: false, html: long(18) },
+                { name: '你', user: true, html: '<p>走吧。</p>' },
+                { name: '旅人', user: false, html: long(8) },
+                { name: '你', user: true, html: '<p>你听见钟声了吗？</p><p>好像是从很远的地方传来的。</p>' },
+                { name: '旅人', user: false, html: long(5) },
+            ];
+
+            const chat = document.getElementById('chat');
+            const debug = document.getElementById('debug');
+
+            samples.forEach((sample, i) => {
+                const mes = document.createElement('div');
+                mes.className = 'mes';
+                mes.setAttribute('mesid', String(i));
+                mes.setAttribute('ch_name', sample.name);
+                mes.setAttribute('is_user', String(sample.user));
+                mes.setAttribute('is_system', 'false');
+                mes.innerHTML = `
+                    <div class="mes-header">
+                        <span class="ch_name">${sample.name}</span>
+                        <span class="mesIDDisplay">#${i}</span>
+                    </div>
+                    <div class="mes_text">${sample.html}</div>
+                `;
+                chat.appendChild(mes);
+            });
+
+            const paint = () => {
+                const current = document.querySelector('#chat > .mes');
+                if (!current) {
+                    debug.textContent = 'cache: 0 floors';
+                    return;
+                }
+                debug.textContent = `floors: ${chat.children.length} | scrollTop: ${Math.round(chat.scrollTop)}`;
+            };
+            chat.addEventListener('scroll', paint);
+            requestAnimationFrame(paint);
+        })();
+    </script>
+    <script type="module" src="../index.js"></script>
+</body>
+</html>

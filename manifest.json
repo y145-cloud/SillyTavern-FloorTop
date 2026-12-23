@@ -1,0 +1,12 @@
+{
+    "display_name": "回到本层最开始 (FloorTop)",
+    "loading_order": 100,
+    "requires": [],
+    "optional": [],
+    "js": "index.js",
+    "css": "style.css",
+    "author": "y145-cloud",
+    "version": "1.0.0",
+    "homePage": "https://github.com/y145-cloud/SillyTavern-FloorTop",
+    "auto_update": true
+}
