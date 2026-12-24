@@ -82,6 +82,40 @@
     padding: 0 11px 0 10px;
 }
 
+#st-floor-top .st-floor-top__handle {
+    display: none;
+    width: 28px;
+    min-width: 28px;
+    height: 42px;
+    padding: 0;
+}
+
+#st-floor-top.is-collapsed {
+    gap: 0;
+    padding: 0;
+    opacity: 0.88;
+}
+
+#st-floor-top.is-collapsed .st-floor-top__action:not(.st-floor-top__handle) {
+    display: none;
+}
+
+#st-floor-top.is-collapsed .st-floor-top__handle {
+    display: inline-flex;
+}
+
+#st-floor-top.is-docked-left {
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+    border-left-width: 0;
+}
+
+#st-floor-top.is-docked-right {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+    border-right-width: 0;
+}
+
 #st-floor-top .st-floor-top__icon {
     flex: none;
     width: 17px;

@@ -4,7 +4,9 @@
  * A tiny floating control for SillyTavern and TauriTavern: the up action
  * scrolls back to the start of the message currently being read (the message
  * at the centre of the chat viewport), the down action scrolls to its end.
- * The pill can be dragged anywhere and remembers its position.
+ * The pill can be dragged anywhere and remembers its position, including a
+ * collapsed state docked to the left or right edge. Docking and expanding
+ * keep the chosen vertical position instead of jumping back to the top.
  *
  * TauriTavern may virtualise #chat, so its ChatSurface owns scrolling. When
  * SillyTavern.getContext().scrollChatSurfaceTo() exists it is always used;
@@ -17,6 +19,7 @@ const STORAGE_KEY = 'st-floor-top:position:v1';
 const EDGE_GAP = 10;
 const DRAG_THRESHOLD = 6;
 const VIEWPORT_MARGIN = 8;
+const SNAP_THRESHOLD = 16;
 
 const ICON_UP = `
 <svg class="st-floor-top__icon" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" focusable="false">
@@ -26,11 +29,21 @@ const ICON_DOWN = `
 <svg class="st-floor-top__icon" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" focusable="false">
     <path d="M5 20h14M12 3v12M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>`.trim();
+const ICON_CHEVRON_LEFT = `
+<svg class="st-floor-top__icon" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" focusable="false">
+    <path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>`.trim();
+const ICON_CHEVRON_RIGHT = `
+<svg class="st-floor-top__icon" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" focusable="false">
+    <path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>`.trim();
 
 let widget = null;
 let startButton = null;
 let endButton = null;
+let handleButton = null;
 let badge = null;
+let dockSide = 'right';
 let rafId = 0;
 let currentKey = null;
 let dragState = null;
@@ -47,6 +60,14 @@ let alignSeq = 0;
 
 function getChat() {
     return document.getElementById('chat');
+}
+
+function getViewportSize() {
+    const viewport = document.documentElement;
+    return {
+        width: viewport.clientWidth || window.innerWidth,
+        height: viewport.clientHeight || window.innerHeight,
+    };
 }
 
 function getContext() {
@@ -150,10 +171,13 @@ function updateAccessibleName(id) {
     const suffix = id ? `（#${id}）` : '';
     const startLabel = `回到本层最开始${suffix}`;
     const endLabel = `跳到本层最后${suffix}`;
+    const expandLabel = `展开楼层跳转${suffix}`;
     startButton.title = startLabel;
     startButton.setAttribute('aria-label', startLabel);
     endButton.title = endLabel;
     endButton.setAttribute('aria-label', endLabel);
+    handleButton.title = expandLabel;
+    handleButton.setAttribute('aria-label', expandLabel);
 }
 
 function updateWidget() {
@@ -335,15 +359,28 @@ function scheduleAlignCheck(chat, floorId, direction) {
 /* Positioning and dragging                                            */
 /* ------------------------------------------------------------------ */
 
+function isCollapsed() {
+    return Boolean(widget?.classList.contains('is-collapsed'));
+}
+
 function clampPosition(left, top) {
-    const viewport = document.documentElement;
-    const width = viewport.clientWidth || window.innerWidth;
-    const height = viewport.clientHeight || window.innerHeight;
+    const { width, height } = getViewportSize();
+    // Keep the control in the chat area instead of letting it slide under the
+    // SillyTavern top bar (which would hide it and make it hard to grab).
+    const chatTop = getChat()?.getBoundingClientRect().top;
+    const minTop = Number.isFinite(chatTop) && chatTop > 0 ? chatTop + VIEWPORT_MARGIN : VIEWPORT_MARGIN;
+    const maxTop = Math.max(minTop, height - widget.offsetHeight - VIEWPORT_MARGIN);
+    const clampedTop = Math.min(Math.max(top, minTop), maxTop);
+    if (isCollapsed()) {
+        return {
+            left: dockSide === 'left' ? 0 : Math.max(0, width - widget.offsetWidth),
+            top: clampedTop,
+        };
+    }
     const maxLeft = Math.max(VIEWPORT_MARGIN, width - widget.offsetWidth - VIEWPORT_MARGIN);
-    const maxTop = Math.max(VIEWPORT_MARGIN, height - widget.offsetHeight - VIEWPORT_MARGIN);
     return {
         left: Math.min(Math.max(left, VIEWPORT_MARGIN), maxLeft),
-        top: Math.min(Math.max(top, VIEWPORT_MARGIN), maxTop),
+        top: clampedTop,
     };
 }
 
@@ -353,6 +390,71 @@ function placeAt(left, top) {
     widget.style.top = `${Math.round(pos.top)}px`;
     widget.style.right = 'auto';
     widget.style.bottom = 'auto';
+}
+
+function placeFree(left, top) {
+    const { width, height } = getViewportSize();
+    const maxLeft = Math.max(0, width - widget.offsetWidth);
+    const maxTop = Math.max(0, height - widget.offsetHeight);
+    widget.style.left = `${Math.round(Math.min(Math.max(left, 0), maxLeft))}px`;
+    widget.style.top = `${Math.round(Math.min(Math.max(top, 0), maxTop))}px`;
+    widget.style.right = 'auto';
+    widget.style.bottom = 'auto';
+}
+
+function setDockState(collapsed, side) {
+    if (!widget || !handleButton) {
+        return;
+    }
+    dockSide = side === 'left' ? 'left' : 'right';
+    widget.classList.toggle('is-collapsed', Boolean(collapsed));
+    widget.classList.toggle('is-docked-left', Boolean(collapsed) && dockSide === 'left');
+    widget.classList.toggle('is-docked-right', Boolean(collapsed) && dockSide === 'right');
+    handleButton.innerHTML = dockSide === 'left' ? ICON_CHEVRON_RIGHT : ICON_CHEVRON_LEFT;
+    updateAccessibleName(currentKey ?? '');
+}
+
+function collapseToSide(side, top) {
+    if (!widget) {
+        return;
+    }
+    const currentTop = Number.isFinite(top) ? top : widget.getBoundingClientRect().top;
+    setDockState(true, side);
+    // Only the horizontal axis is docked: keep the vertical position so the
+    // tab never jumps to the top by itself.
+    placeAt(0, currentTop);
+}
+
+function expandWidget() {
+    if (!widget || !isCollapsed()) {
+        return;
+    }
+    const top = widget.getBoundingClientRect().top;
+    const side = dockSide;
+    setDockState(false, side);
+    placeAt(side === 'left' ? 0 : getViewportSize().width, top);
+    savePosition();
+    scheduleUpdate();
+}
+
+function settleAfterDrag() {
+    if (!widget) {
+        return;
+    }
+    const rect = widget.getBoundingClientRect();
+    const { width } = getViewportSize();
+    if (isCollapsed()) {
+        const side = rect.left + rect.width / 2 < width / 2 ? 'left' : 'right';
+        collapseToSide(side, rect.top);
+        return;
+    }
+    const leftDistance = rect.left;
+    const rightDistance = width - rect.right;
+    if (Math.min(leftDistance, rightDistance) <= SNAP_THRESHOLD) {
+        collapseToSide(leftDistance <= rightDistance ? 'left' : 'right', rect.top);
+    } else {
+        placeAt(rect.left, rect.top);
+    }
 }
 
 function clampCustomPosition() {
@@ -371,6 +473,7 @@ function restorePosition() {
         pos = null;
     }
     if (pos && Number.isFinite(pos.left) && Number.isFinite(pos.top)) {
+        setDockState(Boolean(pos.collapsed), pos.side === 'left' ? 'left' : 'right');
         widget.style.left = `${pos.left}px`;
         widget.style.top = `${pos.top}px`;
         widget.style.right = 'auto';
@@ -384,6 +487,8 @@ function savePosition() {
         localStorage.setItem(STORAGE_KEY, JSON.stringify({
             left: Math.round(rect.left),
             top: Math.round(rect.top),
+            collapsed: isCollapsed(),
+            side: dockSide,
         }));
     } catch (error) {
         // Position memory is a convenience; storage may be unavailable.
@@ -432,7 +537,7 @@ function onPointerMove(event) {
     if (event.cancelable) {
         event.preventDefault();
     }
-    placeAt(dragState.left + dx, dragState.top + dy);
+    placeFree(dragState.left + dx, dragState.top + dy);
 }
 
 function onPointerUp(event) {
@@ -453,6 +558,7 @@ function onPointerUp(event) {
         suppressClickTimer = setTimeout(() => {
             suppressClick = false;
         }, 500);
+        settleAfterDrag();
         savePosition();
     }
 }
@@ -476,6 +582,13 @@ function onClick(event) {
         return;
     }
     const action = event.target.closest?.('button[data-action]')?.dataset.action;
+    if (action === 'expand') {
+        expandWidget();
+        return;
+    }
+    if (isCollapsed()) {
+        return;
+    }
     if (action === 'start' || action === 'end') {
         jumpToFloor(action);
     }
@@ -537,10 +650,12 @@ function buildWidget() {
     widget.setAttribute('aria-label', '楼层跳转');
     widget.innerHTML = `
         <button type="button" class="st-floor-top__action st-floor-top__action--start" data-action="start" aria-label="回到本层最开始" title="回到本层最开始">${ICON_UP}<span class="st-floor-top__badge" hidden></span></button>
-        <button type="button" class="st-floor-top__action st-floor-top__action--end" data-action="end" aria-label="跳到本层最后" title="跳到本层最后">${ICON_DOWN}</button>`;
+        <button type="button" class="st-floor-top__action st-floor-top__action--end" data-action="end" aria-label="跳到本层最后" title="跳到本层最后">${ICON_DOWN}</button>
+        <button type="button" class="st-floor-top__action st-floor-top__handle" data-action="expand" aria-label="展开楼层跳转" title="展开楼层跳转">${ICON_CHEVRON_LEFT}</button>`;
     document.body.appendChild(widget);
     startButton = widget.querySelector('[data-action="start"]');
     endButton = widget.querySelector('[data-action="end"]');
+    handleButton = widget.querySelector('.st-floor-top__handle');
     badge = widget.querySelector('.st-floor-top__badge');
 
     restorePosition();
